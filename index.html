@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OnlyCoins Plane Drop</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        
+        :root {
+            --brick-blue-start: #0000ff;
+            --brick-blue-end: #00bfff;
+            --brick-gray: #4a4a4a;
+            --wall-color: #333;
+            --passage-bg: #8c8c8c;
+            --plane-color: #f0f0f0;
+            --game-font: 'Press+Start2P', cursive;
+        }
+
+        body {
+            background-color: #2c3e50;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            font-family: var(--game-font);
+            color: #fff;
+            user-select: none;
+            overflow: hidden;
+        }
+        
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            background-color: var(--passage-bg);
+            border: 8px solid var(--brick-gray);
+            border-radius: 15px;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.5);
+            max-width: 600px;
+            width: 100%;
+            height: 90vh; 
+            max-height: 800px;
+            overflow: hidden;
+        }
+
+        canvas {
+            background-color: #111;
+            /* Shimmering glitter blue effect for bricks */
+            background-image: 
+                repeating-linear-gradient(90deg, transparent 0, transparent 4px, var(--brick-blue-start) 4px, var(--brick-blue-start) 40px, var(--brick-gray) 40px, var(--brick-gray) 44px),
+                repeating-linear-gradient(transparent 0, transparent 4px, var(--brick-blue-end) 4px, var(--brick-blue-end) 40px, var(--brick-gray) 40px, var(--brick-gray) 44px);
+            background-position: 0 0, 22px 22px;
+            background-size: 44px 44px, 44px 44px;
+            
+            display: block;
+            width: 100%;
+            height: 100%;
+            animation: shimmer 2s infinite linear;
+        }
+
+        @keyframes shimmer {
+            0% { background-position: 0 0, 22px 22px; }
+            100% { background-position: 44px 44px, 66px 66px; }
+        }
+
+        .game-info {
+            position: absolute;
+            top: 20px;
+            width: 90%;
+            display: flex;
+            justify-content: space-between;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .score-display, .high-score-display {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 2px solid #fff;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            font-size: 0.4em; 
+            letter-spacing: 1px; 
+            white-space: nowrap;
+            width: 45%; 
+            box-sizing: border-box;
+        }
+
+        .message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 12px;
+            border: 4px solid #fff;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+            text-align: center;
+            z-index: 20;
+            width: 80%;
+            max-width: 400px;
+            box-sizing: border-box;
+        }
+        
+        .message-box h2 {
+            font-size: 1.5em;
+            margin-top: 0;
+            color: #ffeb3b;
+        }
+        
+        .message-box p {
+            font-size: 1em;
+            margin-bottom: 20px;
+        }
+        
+        .message-box button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 15px 25px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: var(--game-font);
+            font-size: 0.8em;
+            letter-spacing: 1px;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        
+        .message-box button:hover {
+            background-color: #45a049;
+            transform: scale(1.05);
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <div class="game-info">
+        <div class="score-display">Score: <span id="score">0</span></div>
+        <div class="high-score-display">High Score: <span id="highScore">0</span></div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="messageBox" class="message-box" style="display: block;">
+        <h2>OnlyCoins<br>Plane Drop</h2>
+        <p>Fly your paper plane through the gaps. Swipe left or right to change direction.</p>
+        <button id="startButton">START</button>
+    </div>
+</div>
+
+<script>
+    // Get the canvas and its 2D rendering context
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Get the UI elements
+    const scoreElement = document.getElementById('score');
+    const highScoreElement = document.getElementById('highScore');
+    const messageBox = document.getElementById('messageBox');
+    const startButton = document.getElementById('startButton');
+
+    // Game variables
+    let gameActive = false;
+    let score = 0;
+    let highScore = localStorage.getItem('onlyCoinsHighScore') || 0;
+    const gameSpeed = 1.5; 
+
+    // Player object (the paper airplane)
+    const player = {
+        x: 0,
+        y: 0,
+        width: 30,
+        height: 15,
+        speedX: 3, // Horizontal movement speed
+        direction: 1, // 1 for right, -1 for left
+        color: '#f0f0f0'
+    };
+    
+    // Swipe variables
+    let touchStartX = 0;
+    let touchEndX = 0;
+    const swipeThreshold = 50; // Minimum distance to be considered a swipe
+
+    // Obstacle array (the panels)
+    let panels = [];
+    let panelSpacing = 120; // Vertical spacing between panels
+    let minOpening = 120;
+    let maxOpening = 200;
+    let panelThickness = 15;
+
+    // Utility function to get a random number within a range
+    function getRandom(min, max) {
+        return Math.random() * (max - min) + min;
+    }
+
+    // Function to draw the paper airplane
+    function drawPlayer() {
+        ctx.fillStyle = player.color;
+        
+        // Draw the main body of the plane using a custom SVG path for a better look
+        ctx.beginPath();
+        if (player.direction > 0) {
+            // Pointing right
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(player.x + player.width, player.y + player.height / 2);
+            ctx.lineTo(player.x, player.y + player.height);
+            ctx.lineTo(player.x + 5, player.y + player.height / 2);
+        } else {
+            // Pointing left
+            ctx.moveTo(player.x + player.width, player.y);
+            ctx.lineTo(player.x, player.y + player.height / 2);
+            ctx.lineTo(player.x + player.width, player.y + player.height);
+            ctx.lineTo(player.x + player.width - 5, player.y + player.height / 2);
+        }
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Function to draw a single panel (obstacle)
+    function drawPanel(panel) {
+        ctx.fillStyle = '#444'; // Wall color
+        
+        // Top wall
+        ctx.fillRect(0, panel.y, panel.openingX, panelThickness);
+        
+        // Bottom wall
+        ctx.fillRect(panel.openingX + panel.openingWidth, panel.y, canvas.width - (panel.openingX + panel.openingWidth), panelThickness);
+    }
+
+    // Function to update the game state
+    function update() {
+        if (!gameActive) return;
+
+        // Move the player horizontally
+        player.x += player.speedX * player.direction;
+        
+        // Boundary checks for the player (horizontal walls)
+        if (player.x + player.width > canvas.width) {
+            player.x = canvas.width - player.width;
+            player.direction = -1; // Bounce off the wall to the left
+        } else if (player.x < 0) {
+            player.x = 0;
+            player.direction = 1; // Bounce off the wall to the right
+        }
+
+        // Move panels UP the screen to simulate the plane dropping down
+        for (let i = 0; i < panels.length; i++) {
+            panels[i].y -= gameSpeed;
+        }
+
+        // Add new panels if needed
+        // New panels are added at the bottom of the screen
+        if (panels.length === 0 || panels[panels.length - 1].y < canvas.height - panelSpacing) {
+            const openingWidth = getRandom(minOpening, maxOpening);
+            const openingX = getRandom(0, canvas.width - openingWidth);
+            panels.push({
+                y: canvas.height, // Start at the bottom of the canvas
+                openingX: openingX,
+                openingWidth: openingWidth,
+                passed: false // To track if the plane has passed it for scoring
+            });
+        }
+        
+        // Optimized panel removal loop. We iterate backwards to avoid skipping elements
+        // when one is removed from the array. This fixes the bug.
+        for (let i = panels.length - 1; i >= 0; i--) {
+            // Check if the panel has moved off the top of the screen
+            if (panels[i].y + panelThickness < 0) {
+                panels.splice(i, 1);
+            }
+            
+            // Check for scoring. Player passes a panel when the panel's y is below the player's y.
+            // This check is now separate from the removal logic for clarity.
+            if (player.y > panels[i].y + panelThickness && !panels[i].passed) {
+                score += 100;
+                panels[i].passed = true;
+                scoreElement.textContent = score;
+            }
+        }
+
+        // Check for collisions
+        checkCollision();
+    }
+
+    // Collision detection logic
+    function checkCollision() {
+        for (let i = 0; i < panels.length; i++) {
+            const p = panels[i];
+            
+            // Check if the player is within the vertical range of the panel
+            if (player.y + player.height > p.y && player.y < p.y + panelThickness) {
+                
+                // Check if the player is colliding with the left or right wall of the opening
+                if (player.x < p.openingX || player.x + player.width > p.openingX + p.openingWidth) {
+                    gameOver();
+                    break;
+                }
+            }
+        }
+    }
+
+    // Main game loop
+    function gameLoop() {
+        // Clear the canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Update and draw the game elements
+        update();
+        
+        // Draw the panels
+        for (let i = 0; i < panels.length; i++) {
+            drawPanel(panels[i]);
+        }
+        
+        // Draw the player (paper airplane)
+        drawPlayer();
+        
+        // Loop the animation if the game is active
+        if (gameActive) {
+            requestAnimationFrame(gameLoop);
+        }
+    }
+
+    // Function to handle the start of the game
+    function startGame() {
+        // Hide the message box and reset game state
+        messageBox.style.display = 'none';
+        gameActive = true;
+        score = 0;
+        panels = [];
+        
+        // Set initial player position
+        player.x = canvas.width / 2 - player.width / 2;
+        player.y = canvas.height / 2; // Keep the plane centered vertically
+        player.direction = 1;
+
+        // Update UI
+        scoreElement.textContent = score;
+        highScoreElement.textContent = highScore;
+        
+        // Start the game loop
+        gameLoop();
+    }
+
+    // Function to handle game over
+    function gameOver() {
+        gameActive = false;
+        
+        // Update high score if necessary
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('onlyCoinsHighScore', highScore);
+            highScoreElement.textContent = highScore;
+        }
+
+        // Display game over message
+        messageBox.style.display = 'block';
+        messageBox.querySelector('h2').innerHTML = 'Game Over';
+        messageBox.querySelector('p').textContent = `Your final score is: ${score}`;
+        messageBox.querySelector('button').textContent = 'RESTART';
+    }
+    
+    // Touch event handlers for swiping
+    function handleTouchStart(event) {
+        touchStartX = event.changedTouches[0].screenX;
+    }
+
+    function handleTouchEnd(event) {
+        touchEndX = event.changedTouches[0].screenX;
+        handleSwipeGesture();
+    }
+
+    function handleSwipeGesture() {
+        if (!gameActive) return;
+        
+        const swipeDistance = touchEndX - touchStartX;
+        
+        if (swipeDistance > swipeThreshold) {
+            // Swiped right, change direction to right
+            player.direction = 1;
+        } else if (swipeDistance < -swipeThreshold) {
+            // Swiped left, change direction to left
+            player.direction = -1;
+        }
+    }
+    
+    // Mouse click handler to be used as a fallback for desktop
+    function handleMouseClick(event) {
+        if (!gameActive) return;
+        const clickX = event.clientX - canvas.getBoundingClientRect().left;
+        if (clickX > canvas.width / 2) {
+            // Clicked on the right side, go right
+            player.direction = 1;
+        } else {
+            // Clicked on the left side, go left
+            player.direction = -1;
+        }
+    }
+
+    // Resize the canvas to fit the container
+    function resizeCanvas() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+        player.x = canvas.width / 2 - player.width / 2;
+        player.y = canvas.height / 2;
+    }
+
+    // Add event listeners
+    window.onload = function() {
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        canvas.addEventListener('mousedown', handleMouseClick);
+        canvas.addEventListener('touchstart', handleTouchStart);
+        canvas.addEventListener('touchend', handleTouchEnd);
+        startButton.addEventListener('click', startGame);
+    };
+
+</script>
+
+</body>
+</html>
+
+
