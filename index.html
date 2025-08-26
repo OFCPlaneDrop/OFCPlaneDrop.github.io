@@ -190,8 +190,9 @@
     // Obstacle array (the panels)
     let panels = [];
     let panelSpacing = 120; // Vertical spacing between panels
-    let minOpening = 120;
-    let maxOpening = 200;
+    // Decreased the min and max opening sizes by 10% to increase difficulty
+    let minOpening = 108; // 120 * 0.9
+    let maxOpening = 180; // 200 * 0.9
     let panelThickness = 15;
 
     // Utility function to get a random number within a range
